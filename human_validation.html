@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Validação Humana (Exemplo HTML) — Cerrado Paulista</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: #f4f6f9;
+      color: #0f172a;
+    }
+    .wrap {
+      max-width: 980px;
+      margin: 24px auto;
+      padding: 0 16px;
+    }
+    .top {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .top h1 {
+      margin: 0;
+      font-size: 20px;
+    }
+    .top p {
+      margin: 3px 0 0;
+      font-size: 13px;
+      color: #475569;
+    }
+    .card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04);
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+    button {
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      background: #fff;
+      color: #0f172a;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { background: #f1f5f9; }
+    button.active {
+      background: #0f172a;
+      color: #fff;
+      border-color: #0f172a;
+    }
+    button.primary {
+      background: #15803d;
+      color: #fff;
+      border-color: #15803d;
+    }
+    button.primary:hover { background: #166534; }
+    #map {
+      height: 390px;
+      border-radius: 10px;
+      border: 1px solid #cbd5e1;
+      background: #e2e8f0;
+    }
+    .meta-line {
+      font-size: 13px;
+      color: #334155;
+      margin-top: 10px;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .grid-form {
+      display: grid;
+      grid-template-columns: 160px 1fr auto;
+      gap: 10px;
+      margin-top: 10px;
+    }
+    select, input {
+      width: 100%;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid #94a3b8;
+      font-size: 13px;
+      background: #fff;
+    }
+    .blind-note {
+      background: #eef2ff;
+      border: 1px solid #a5b4fc;
+      color: #312e81;
+      padding: 8px 12px;
+      border-radius: 8px;
+      font-size: 12.5px;
+      margin-bottom: 10px;
+      display: none;
+    }
+    .summary {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: #334155;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      margin-top: 10px;
+    }
+    th, td {
+      border-bottom: 1px solid #e2e8f0;
+      padding: 7px 8px;
+      text-align: left;
+    }
+    th { color: #475569; background: #f8fafc; }
+    @media (max-width: 680px) {
+      .grid-form { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1>Validação Humana — Exemplo Estático (HTML)</h1>
+        <p>Abre direto no navegador (GitHub Pages ou duplo clique), sem servidor. Exporta CSV no final.</p>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button id="exportCsvBtn">Exportar CSV</button>
+        <button id="clearBtn">Limpar registros</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="bar">
+        <button id="prevBtn">← Anterior</button>
+        <strong id="counter">1 / 4</strong>
+        <button id="nextBtn">Próxima →</button>
+        <button id="blindBtn">Releitura cega: OFF</button>
+        <span style="margin-left:auto;display:flex;gap:6px;flex-wrap:wrap;">
+          <button class="layer active" data-layer="base">Mapa</button>
+          <button class="layer" data-layer="sat">Satélite</button>
+          <button class="layer" data-layer="swir_sim">Simulação SWIR</button>
+          <button class="layer" data-layer="dnbr_sim">Simulação dNBR</button>
+        </span>
+      </div>
+
+      <div id="blindNote" class="blind-note">
+        <strong>Releitura cega ativa:</strong> atributos de referência e polígono ocultos para demonstrar o controle de viés (Kappa).
+      </div>
+
+      <div id="map"></div>
+
+      <div class="meta-line" id="sampleMeta"></div>
+    </div>
+
+    <div class="card">
+      <div class="bar" id="classBar">
+        <button class="cls active" data-val="queimada_confirmada">Queimada confirmada</button>
+        <button class="cls" data-val="nao_queimada">Não queimada</button>
+        <button class="cls" data-val="nuvem_omissao">Nuvem / omissão óptica</button>
+        <button class="cls" data-val="incerto">Incerto / borda</button>
+      </div>
+
+      <div class="grid-form">
+        <select id="severity">
+          <option value="0">Severidade 0</option>
+          <option value="1">Severidade 1</option>
+          <option value="2" selected>Severidade 2</option>
+          <option value="3">Severidade 3</option>
+        </select>
+        <input id="obs" type="text" placeholder="Observação rápida (ex.: borda com canavial, fumaça...)" />
+        <button class="primary" id="saveBtn">Salvar e avançar</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="summary">
+        <div id="metrics">Registros: 0 · Pares cegos: 0 · Kappa: —</div>
+        <div style="color:#64748b;">Armazenamento local do navegador (localStorage)</div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Amostra</th>
+            <th>Passagem</th>
+            <th>Classe</th>
+            <th>Sev.</th>
+            <th>Obs</th>
+          </tr>
+        </thead>
+        <tbody id="rowsBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script>
+    const SAMPLES = [
+      {
+        id: "SP-CER-001",
+        municipio: "Itirapina - SP",
+        estrato: "Savânico",
+        sensor: "VIIRS 375m",
+        bufferM: 375,
+        dataFoco: "2024-09-14",
+        dnbr: 0.41,
+        lat: -22.215,
+        lon: -47.882,
+        poly: [
+          [-22.221, -47.890],
+          [-22.221, -47.874],
+          [-22.209, -47.874],
+          [-22.209, -47.890]
+        ]
+      },
+      {
+        id: "SP-CER-002",
+        municipio: "São Carlos - SP",
+        estrato: "Campestre",
+        sensor: "VIIRS 375m",
+        bufferM: 375,
+        dataFoco: "2024-08-27",
+        dnbr: 0.19,
+        lat: -22.012,
+        lon: -47.921,
+        poly: [
+          [-22.016, -47.926],
+          [-22.016, -47.916],
+          [-22.008, -47.916],
+          [-22.008, -47.926]
+        ]
+      },
+      {
+        id: "SP-CER-003",
+        municipio: "Brotas - SP",
+        estrato: "Florestal",
+        sensor: "MODIS 1km",
+        bufferM: 1000,
+        dataFoco: "2024-10-03",
+        dnbr: 0.04,
+        lat: -22.281,
+        lon: -48.124,
+        poly: null
+      },
+      {
+        id: "SP-CER-004",
+        municipio: "Analândia - SP",
+        estrato: "Savânico",
+        sensor: "VIIRS 375m",
+        bufferM: 375,
+        dataFoco: "2024-09-21",
+        dnbr: 0.35,
+        lat: -22.132,
+        lon: -47.665,
+        poly: [
+          [-22.137, -47.671],
+          [-22.137, -47.659],
+          [-22.127, -47.659],
+          [-22.127, -47.671]
+        ]
+      }
+    ];
+
+    const BLIND_ORDER = ["SP-CER-003", "SP-CER-001", "SP-CER-004", "SP-CER-002"];
+    const STORAGE_KEY = "validacao_humana_exemplo_v1";
+
+    let records = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+    let idx = 0;
+    let blind = false;
+    let layerMode = "base";
+    let classe = "queimada_confirmada";
+
+    const map = L.map("map").setView([-22.215, -47.882], 13);
+    const tileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+    const overlays = L.layerGroup().addTo(map);
+
+    function queue() {
+      if (!blind) return SAMPLES;
+      const byId = Object.fromEntries(SAMPLES.map(s => [s.id, s]));
+      return BLIND_ORDER.map(id => byId[id]);
+    }
+
+    function computeKappa() {
+      const mapPairs = {};
+      records.forEach(r => {
+        mapPairs[r.sample_id] = mapPairs[r.sample_id] || {};
+        mapPairs[r.sample_id][r.pass_id] = r.classe;
+      });
+      const pairs = Object.values(mapPairs)
+        .filter(v => v.pass_1 && v.blind_recheck)
+        .map(v => [v.pass_1, v.blind_recheck]);
+
+      if (!pairs.length) return { n: 0, kappa: "—" };
+      const cats = [...new Set(pairs.flat())];
+      const n = pairs.length;
+      const po = pairs.filter(([a, b]) => a === b).length / n;
+      const pe = cats.reduce((acc, c) => {
+        const pa = pairs.filter(([a]) => a === c).length / n;
+        const pb = pairs.filter(([, b]) => b === c).length / n;
+        return acc + pa * pb;
+      }, 0);
+      const kappa = (1 - pe) === 0 ? 1 : (po - pe) / (1 - pe);
+      return { n, kappa: kappa.toFixed(3) };
+    }
+
+    function renderTable() {
+      const tbody = document.getElementById("rowsBody");
+      tbody.innerHTML = records.slice().reverse().map(r => `
+        <tr>
+          <td>${r.sample_id}</td>
+          <td>${r.pass_id}</td>
+          <td>${r.classe}</td>
+          <td>${r.severidade}</td>
+          <td>${r.obs || ""}</td>
+        </tr>
+      `).join("");
+
+      const k = computeKappa();
+      document.getElementById("metrics").textContent =
+        `Registros: ${records.length} · Pares cegos: ${k.n} · Kappa: ${k.kappa}`;
+    }
+
+    function render() {
+      const q = queue();
+      const s = q[idx];
+      document.getElementById("counter").textContent = `${idx + 1} / ${q.length}`;
+      document.getElementById("blindNote").style.display = blind ? "block" : "none";
+
+      document.getElementById("sampleMeta").innerHTML = blind
+        ? `<span><strong>Amostra cega #${idx + 1}</strong></span><span>Foco: ${s.dataFoco}</span><span>Sensor: ${s.sensor}</span>`
+        : `<span><strong>${s.id}</strong> · ${s.municipio}</span><span>Estrato: ${s.estrato}</span><span>Foco: ${s.dataFoco} (${s.sensor})</span><span>dNBR ref.: ${s.dnbr}</span>`;
+
+      map.setView([s.lat, s.lon], 13);
+      overlays.clearLayers();
+
+      if (layerMode === "sat") {
+        tileLayer.setUrl("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}");
+      } else {
+        tileLayer.setUrl("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png");
+      }
+
+      overlays.addLayer(L.circle([s.lat, s.lon], {
+        radius: s.bufferM,
+        color: "#ea580c",
+        weight: 2,
+        dashArray: "5 5",
+        fill: false
+      }));
+      overlays.addLayer(L.circleMarker([s.lat, s.lon], {
+        radius: 7,
+        color: "#b91c1c",
+        fillColor: "#ef4444",
+        fillOpacity: 0.9
+      }).bindPopup(`${s.sensor} · ${s.dataFoco}`));
+
+      if (!blind && s.poly) {
+        const polyColor = layerMode === "dnbr_sim" ? "#b91c1c" : (layerMode === "swir_sim" ? "#7c2d12" : "#15803d");
+        overlays.addLayer(L.polygon(s.poly, {
+          color: polyColor,
+          weight: 2.5,
+          fillOpacity: layerMode === "base" ? 0.14 : 0.45
+        }));
+      }
+
+      renderTable();
+    }
+
+    document.getElementById("prevBtn").onclick = () => { idx = (idx - 1 + SAMPLES.length) % SAMPLES.length; render(); };
+    document.getElementById("nextBtn").onclick = () => { idx = (idx + 1) % SAMPLES.length; render(); };
+    document.getElementById("blindBtn").onclick = (e) => {
+      blind = !blind;
+      idx = 0;
+      e.target.textContent = `Releitura cega: ${blind ? "ON" : "OFF"}`;
+      render();
+    };
+
+    document.querySelectorAll(".layer").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".layer").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        layerMode = btn.dataset.layer;
+        render();
+      };
+    });
+
+    document.querySelectorAll(".cls").forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll(".cls").forEach(b => b.classList.remove("active"));
+        btn.classList.add("active");
+        classe = btn.dataset.val;
+      };
+    });
+
+    document.getElementById("saveBtn").onclick = () => {
+      const s = queue()[idx];
+      records.push({
+        timestamp: new Date().toISOString(),
+        sample_id: s.id,
+        pass_id: blind ? "blind_recheck" : "pass_1",
+        classe,
+        severidade: document.getElementById("severity").value,
+        obs: document.getElementById("obs").value.trim()
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(records));
+      document.getElementById("obs").value = "";
+      idx = (idx + 1) % SAMPLES.length;
+      render();
+    };
+
+    document.getElementById("exportCsvBtn").onclick = () => {
+      const header = ["timestamp", "sample_id", "pass_id", "classe", "severidade", "obs"];
+      const lines = [
+        header.join(","),
+        ...records.map(r => header.map(h => `"${String(r[h] ?? "").replace(/"/g, '""')}"`).join(","))
+      ];
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "validacao_humana_exemplo.csv";
+      a.click();
+    };
+
+    document.getElementById("clearBtn").onclick = () => {
+      records = [];
+      localStorage.removeItem(STORAGE_KEY);
+      renderTable();
+    };
+
+    render();
+  </script>
+</body>
+</html>
