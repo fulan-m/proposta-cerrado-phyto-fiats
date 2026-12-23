@@ -1,0 +1,927 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Fluxograma Vertical Interativo — Detecção de Incêndios no Cerrado Paulista</title>
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --surface: #ffffff;
+      --surface-2: #f0f2f6;
+      --ink: #141923;
+      --muted: #5a6475;
+      --border: #d9dfe8;
+      --shadow: 0 8px 24px rgba(20, 25, 35, 0.08);
+      --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+
+      --c-sources: #1d4ed8;
+      --c-strata: #0f766e;
+      --c-nbr: #6d28d9;
+      --c-human: #be123c;
+      --c-ref: #b45309;
+      --c-omission: #c2410c;
+      --c-model: #15803d;
+      --c-outputs: #b91c1c;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; height: 100%;
+      font-family: var(--font);
+      background: var(--bg); color: var(--ink);
+      overflow: hidden;
+    }
+    .app { display: grid; grid-template-rows: auto auto 1fr; height: 100vh; width: 100vw; }
+
+    header {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 12px 20px;
+      display: flex; flex-wrap: wrap; align-items: center;
+      justify-content: space-between; gap: 12px; z-index: 20;
+    }
+    .title-group h1 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; }
+    .title-group p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+
+    .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .toolbar input[type="search"] {
+      padding: 7px 12px; border: 1px solid var(--border); border-radius: 8px;
+      font-size: 13px; width: 210px; background: var(--surface-2);
+      color: var(--ink); outline: none;
+    }
+    .toolbar input[type="search"]:focus { border-color: var(--c-sources); background: #fff; }
+    .btn {
+      padding: 7px 11px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--ink);
+      border-radius: 8px; font-size: 12px; font-weight: 600;
+      cursor: pointer; transition: all 0.15s ease;
+    }
+    .btn:hover { background: var(--surface-2); }
+    .btn.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+
+    .filter-bar {
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 8px 20px;
+      display: flex; flex-wrap: wrap; align-items: center;
+      gap: 8px; font-size: 12px; z-index: 15;
+    }
+    .chip {
+      display: inline-flex; align-items: center; gap: 6px;
+      padding: 4px 10px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--bg);
+      cursor: pointer; font-weight: 600; color: var(--ink);
+      transition: 0.15s ease;
+    }
+    .chip .dot { width: 9px; height: 9px; border-radius: 50%; }
+    .chip.dimmed { opacity: 0.4; }
+    .legend-note {
+      margin-left: auto; color: var(--muted);
+      display: flex; align-items: center; gap: 14px; font-size: 11px;
+    }
+    .dash-sample {
+      display: inline-block; width: 22px;
+      border-top: 2.5px dashed #be123c;
+      vertical-align: middle; margin-right: 4px;
+    }
+    .solid-sample {
+      display: inline-block; width: 22px;
+      border-top: 2.5px solid #475569;
+      vertical-align: middle; margin-right: 4px;
+    }
+
+    .workspace {
+      position: relative;
+      display: grid;
+      grid-template-columns: 248px 1fr auto;
+      overflow: hidden;
+    }
+
+    .progress-rail {
+      background: var(--surface);
+      border-right: 1px solid var(--border);
+      padding: 16px 12px;
+      overflow-y: auto; z-index: 12;
+      display: flex; flex-direction: column; gap: 6px;
+    }
+    .rail-header {
+      font-size: 11px; font-weight: 800; text-transform: uppercase;
+      letter-spacing: 0.06em; color: var(--muted);
+      padding: 0 6px 8px; border-bottom: 1px solid var(--border);
+      margin-bottom: 4px;
+    }
+    .rail-step {
+      position: relative; display: flex; align-items: flex-start;
+      gap: 10px; padding: 9px 10px; border-radius: 10px;
+      border: 1px solid transparent; background: transparent;
+      text-align: left; cursor: pointer; color: var(--ink);
+      transition: all 0.15s ease;
+    }
+    .rail-step:hover { background: var(--surface-2); }
+    .rail-step.active { background: #eff6ff; border-color: #93c5fd; }
+    .rail-marker {
+      width: 12px; height: 12px; border-radius: 50%;
+      margin-top: 3px; flex-shrink: 0;
+      box-shadow: 0 0 0 3px rgba(0,0,0,0.05);
+    }
+    .rail-title { font-size: 12.5px; font-weight: 700; line-height: 1.25; display: block; }
+    .rail-meta { font-size: 10.5px; color: var(--muted); display: block; margin-top: 2px; }
+    .rail-progress-bar {
+      margin-top: auto; padding-top: 12px;
+      border-top: 1px solid var(--border);
+      font-size: 11px; color: var(--muted);
+    }
+    .rail-bar-track {
+      height: 6px; background: var(--surface-2);
+      border-radius: 999px; overflow: hidden; margin-top: 6px;
+    }
+    .rail-bar-fill {
+      height: 100%; width: 12.5%; background: var(--c-sources);
+      border-radius: 999px;
+      transition: width 0.25s ease, background 0.25s ease;
+    }
+
+    .viewport {
+      position: relative; width: 100%; height: 100%;
+      overflow: hidden; cursor: grab;
+      background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+      background-size: 22px 22px;
+    }
+    .viewport:active { cursor: grabbing; }
+
+    .canvas {
+      position: relative;
+      width: 1900px;
+      height: 4200px;
+      transform-origin: 0 0;
+    }
+
+    svg.edges {
+      position: absolute; inset: 0;
+      width: 100%; height: 100%;
+      pointer-events: none; z-index: 1; overflow: visible;
+    }
+
+    .band-headers { position: relative; z-index: 2; pointer-events: none; }
+    .band-label {
+      position: absolute; left: 200px;
+      padding: 6px 14px; border-radius: 8px;
+      border: 1px solid rgba(0,0,0,0.08);
+      background: #fff; font-size: 12px; font-weight: 800;
+      letter-spacing: 0.05em; text-transform: uppercase;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.04);
+      white-space: nowrap;
+    }
+    .band-line {
+      position: absolute; left: 200px; right: 40px;
+      height: 1px; background: rgba(100, 116, 139, 0.22);
+    }
+
+    .node {
+      position: absolute; width: 268px;
+      background: var(--surface);
+      border: 2px solid var(--border); border-top-width: 5px;
+      border-radius: 12px; padding: 12px 14px;
+      box-shadow: var(--shadow); cursor: pointer; z-index: 3;
+      transition: transform 0.14s ease, box-shadow 0.14s ease, opacity 0.2s ease;
+    }
+    .node:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 12px 28px rgba(20, 25, 35, 0.14);
+      z-index: 6;
+    }
+    .node.selected { outline: 3px solid #0f172a; outline-offset: 2px; z-index: 7; }
+    .node.highlight-neighbor {
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.35), var(--shadow);
+      z-index: 6;
+    }
+    .node.faded { opacity: 0.18; }
+
+    .node-tag {
+      font-size: 10px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.04em; display: block; margin-bottom: 4px;
+    }
+    .node-title { font-size: 13.5px; font-weight: 700; line-height: 1.25; margin: 0 0 5px; }
+    .node-sub { font-size: 11.5px; line-height: 1.38; color: var(--muted); margin: 0; }
+    .node-badges { margin-top: 8px; display: flex; flex-wrap: wrap; gap: 4px; }
+    .badge {
+      font-size: 10px; padding: 2px 6px; border-radius: 5px;
+      background: var(--surface-2); color: #334155; font-weight: 600;
+      white-space: nowrap;
+    }
+
+    .inspector {
+      width: 380px; max-width: 92vw;
+      background: var(--surface);
+      border-left: 1px solid var(--border);
+      padding: 20px; overflow-y: auto; z-index: 12;
+      transition: width 0.2s ease, padding 0.2s ease, opacity 0.2s ease;
+    }
+    .inspector.collapsed {
+      width: 0; padding: 0; border-left: none;
+      overflow: hidden; opacity: 0;
+    }
+    .inspector-empty { color: var(--muted); font-size: 13px; line-height: 1.6; padding-top: 16px; }
+    .inspector-stage {
+      display: inline-block; font-size: 11px; font-weight: 700;
+      text-transform: uppercase; letter-spacing: 0.05em;
+      padding: 4px 10px; border-radius: 999px;
+      color: #fff; margin-bottom: 10px;
+    }
+    .inspector h2 { margin: 0 0 8px; font-size: 18px; line-height: 1.25; }
+    .inspector .lead { font-size: 13.5px; line-height: 1.55; color: #334155; margin: 0 0 16px; }
+    .inspector h3 {
+      margin: 16px 0 6px; font-size: 12px; text-transform: uppercase;
+      letter-spacing: 0.05em; color: var(--muted);
+    }
+    .inspector ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; color: #1e293b; }
+    .inspector li { margin-bottom: 5px; }
+    .conn-list { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+    .conn-btn {
+      text-align: left; padding: 8px 10px; border-radius: 8px;
+      border: 1px solid var(--border); background: var(--bg);
+      cursor: pointer; font-size: 12px; color: var(--ink);
+    }
+    .conn-btn:hover { background: var(--surface-2); }
+    .conn-dir {
+      font-weight: 700; font-size: 10px; text-transform: uppercase;
+      color: var(--muted); display: block;
+    }
+
+    .edge-path {
+      fill: none;
+      stroke-linecap: butt;
+      stroke-linejoin: miter;
+      transition: opacity 0.2s ease, stroke-width 0.2s ease;
+    }
+    .edge-path.dashed { stroke-dasharray: 6 5; }
+    .edge-path.faded { opacity: 0.08; }
+    .edge-path.active { stroke-width: 3.2 !important; opacity: 1 !important; }
+    .edge-label-bg { fill: #ffffff; fill-opacity: 0.94; rx: 3; ry: 3; }
+    .edge-label-text { font-size: 9.5px; font-weight: 700; fill: #9f1239; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="title-group">
+      <h1>Fluxograma Vertical Interativo — Incêndios no Cerrado Paulista</h1>
+      <p>Roteamento ortogonal por portas e corredores dedicados · sem sobreposição entre arestas</p>
+    </div>
+    <div class="toolbar">
+      <input id="searchInput" type="search" placeholder="Buscar etapa, sensor, métrica..." />
+      <button class="btn" id="zoomInBtn">+</button>
+      <button class="btn" id="zoomOutBtn">−</button>
+      <button class="btn" id="resetViewBtn">Ajustar largura</button>
+      <button class="btn active" id="toggleFeedbackBtn">Laços / Feedback</button>
+      <button class="btn active" id="toggleLabelsBtn">Rótulos</button>
+      <button class="btn active" id="toggleInspectorBtn">Painel</button>
+    </div>
+  </header>
+
+  <div class="filter-bar" id="filterBar">
+    <span class="legend-note" style="margin-left:0; margin-right:8px;">
+      <span><i class="solid-sample"></i>Fluxo direto</span>
+      <span><i class="dash-sample"></i>Feedback / Validação</span>
+    </span>
+  </div>
+
+  <div class="workspace">
+    <aside class="progress-rail" id="progressRail">
+      <div class="rail-header">Etapa do Processo</div>
+      <div id="railSteps"></div>
+      <div class="rail-progress-bar">
+        <div id="railStatusText">Etapa 1 de 8 · Fontes de Dados</div>
+        <div class="rail-bar-track">
+          <div class="rail-bar-fill" id="railBarFill"></div>
+        </div>
+      </div>
+    </aside>
+
+    <div class="viewport" id="viewport">
+      <div class="canvas" id="canvas">
+        <svg class="edges" id="edgesSvg"></svg>
+        <div class="band-headers" id="bandHeaders"></div>
+        <div id="nodesLayer"></div>
+      </div>
+    </div>
+
+    <aside class="inspector" id="inspector">
+      <div class="inspector-empty" id="inspectorEmpty">
+        <strong>Como usar:</strong><br />
+        • As setas usam portas e corredores próprios: cada aresta tem sua saída, entrada e faixa horizontal exclusivas.<br />
+        • O trilho à esquerda salta entre as 8 etapas.<br />
+        • Clique em um cartão para ver detalhes e conexões. Passe o mouse sobre uma aresta para ver o rótulo.
+      </div>
+      <div id="inspectorContent" style="display:none;"></div>
+    </aside>
+  </div>
+</div>
+
+<script>
+const STAGES = [
+  { id: "sources",  step: 1, label: "1. Fontes de Dados",     meta: "5 bases iniciais",      color: "#1d4ed8", y: 60,    h: 220 },
+  { id: "strata",   step: 2, label: "2. Recortes & Estratos", meta: "Cerrado SP & classes",  color: "#0f766e", y: 520,   h: 220 },
+  { id: "nbr",      step: 3, label: "3. Índices NBR",         meta: "Padrão, nmNBR, seca",   color: "#6d28d9", y: 980,   h: 220 },
+  { id: "human",    step: 4, label: "4. Validação Humana",    meta: "CEOS, SWIR, Kappa, QA", color: "#be123c", y: 1450,  h: 230 },
+  { id: "ref",      step: 5, label: "5. Camada Referência",   meta: "Polígonos & atributos", color: "#b45309", y: 1920,  h: 220 },
+  { id: "omission", step: 6, label: "6. Omissão & Sensores",  meta: "Buffers, classes, MCD", color: "#c2410c", y: 2390,  h: 220 },
+  { id: "model",    step: 7, label: "7. Modelagem",           meta: "Logística, RF, Moran",  color: "#15803d", y: 2860,  h: 220 },
+  { id: "outputs",  step: 8, label: "8. Saídas & Impacto",    meta: "Limites, UCs, Zenodo",  color: "#b91c1c", y: 3330,  h: 230 }
+];
+
+const NODES = [
+  { id: "src_ibge", stage: "sources", x: 220, tag: "Fonte · Vetorial", title: "IBGE Vegetação 1:250.000", sub: "Regiões fitoecológicas (cd_fito), legenda de uso e cobertura, e Manual Técnico.", badges: ["cd_fito", "legenda", "1:250k"], details: "Base espacial oficial para delimitar o Cerrado Paulista potencial, evitando subamostragem restrita a remanescentes. Também estratifica fitofisionomias e separa compartimentos nativos de antrópicos.", bullets: ["O campo cd_fito define a extensão potencial de ocorrência.", "O campo legenda classifica uso e cobertura predominante.", "As métricas de fragmentação e recorrência entram na modelagem."] },
+  { id: "src_bdq", stage: "sources", x: 525, tag: "Fonte · Fogo Ativo", title: "BDQueimadas / INPE", sub: "FIATs multissensor, sem confiança por foco, mais Índice de Risco de Fogo.", badges: ["FIATs", "Risco"], details: "Concatena sensores internacionais filtrados por máscara interna do INPE. O índice de risco entra como covariável complementar.", bullets: ["Não há escore individual de confiança por foco.", "O risco de fogo alimenta a modelagem explicativa."] },
+  { id: "src_firms", stage: "sources", x: 830, tag: "Fonte · Fogo Ativo", title: "FIRMS / NASA (VIIRS & MODIS)", sub: "VIIRS 375 m (foco 2019–2026) e MODIS 1 km (série histórica e pareamento).", badges: ["375 m", "1 km"], details: "Fonte principal de anomalias térmicas com atribuição de confiança por foco.", bullets: ["VIIRS (375 m): foco principal de 2019 a 2026.", "MODIS (1 km): extensão temporal e comparação direta."] },
+  { id: "src_s2", stage: "sources", x: 1135, tag: "Fonte · Óptico L2A", title: "Copernicus Sentinel-2 L2A", sub: "Reflectância de superfície nas bandas B8A, B11 e B12 (20 m, ~5 dias).", badges: ["B8A", "B11", "B12"], details: "Base para NBR, dNBR, nmNBR e composições falsa-cor SWIR.", bullets: ["Bandas SWIR e NIR em 20 m para cicatrizes e severidade.", "O intervalo entre cenas define a janela de data estimada."] },
+  { id: "src_mcd", stage: "sources", x: 1440, tag: "Fonte · Área Queimada", title: "MODIS Burned Area (MCD64A1)", sub: "Produto mensal de área queimada (500 m, desde 2000) com dia de queima.", badges: ["500 m", "Mensal"], details: "Referência consolidada na literatura internacional para contrastar omissão de focos pontuais com área queimada mensal.", bullets: ["Avaliado por sobreposição de polígonos (25%, 50%, 75%).", "Usa o atributo de dia de queima para refinar a correspondência."] },
+
+  { id: "str_recorte", stage: "strata", x: 320, tag: "Pré-processamento", title: "Recorte Cerrado Paulista", sub: "Extração das regiões fitoecológicas de Cerrado dentro dos limites de SP.", badges: ["Escopo estadual"], details: "Padronização de CRS, limpeza topológica e recorte espacial comum.", bullets: ["Amplia o tamanho amostral frente à máscara de remanescentes.", "Alinha grades e janelas temporais do estudo."] },
+  { id: "str_fito", stage: "strata", x: 830, tag: "Estratificação", title: "Estratos Fisionômicos (3 grupos)", sub: "Campestre, Savânico e Florestal (prefixos IBGE: Savana, Estepe, Florestas).", badges: ["~2.000 savana", "~800 floresta"], details: "Agrega códigos do Manual Técnico do IBGE para compatibilizar a distinção espectral.", bullets: ["Contingência: agregar classes se houver baixa amostragem.", "Base para a análise preliminar e para a estratificação do Kappa."] },
+  { id: "str_uso", stage: "strata", x: 1340, tag: "Compartimentação", title: "Uso e Cobertura: Nativo vs. Antrópico", sub: "Separa vegetação nativa de matriz agrícola e pastagem para evitar mistura de regimes.", badges: ["Manejo vs. Natural"], details: "Evita que recorrência e omissão de queimadas de manejo agrícola mascarem áreas nativas.", bullets: ["Suporta a análise de recorrência por polígono IBGE.", "Orienta a discussão operacional para órgãos ambientais."] },
+
+  { id: "nbr_std", stage: "nbr", x: 320, tag: "Baseline", title: "NBR Padrão & Viés de Seca", sub: "NBR = (B8A − B12)/(B8A + B12); dNBR pré/pós sem correção fenológica.", badges: ["Equação 1", "Viés seca"], details: "Quantifica a subestimação sistemática quando a cena pré-fogo cai no auge da estiagem.", bullets: ["Linha de base para medir o ganho das adaptações.", "Compara dNBR padrão com severidade visual."] },
+  { id: "nbr_nm", stage: "nbr", x: 830, tag: "Série Temporal", title: "nmNBR (Savitzky-Golay)", sub: "Normalização pela média da série temporal do pixel após suavização (Braga, 2015).", badges: ["Limiar único", "Savitzky-Golay"], details: "Preserva vales negativos associados ao fogo e reduz ruído intra-anual.", bullets: ["Limiar calibrado por maximização de Kappa contra a validação.", "Testado separadamente por estrato fisionômico."] },
+  { id: "nbr_dry", stage: "nbr", x: 1340, tag: "Adaptação Fenológica", title: "Ajuste Estação Seca (Jul–Set)", sub: "Substitui a cena pré-fogo por referência do pico da seca no Cerrado Paulista.", badges: ["Jul–Set", "Separabilidade"], details: "Reduz a confusão entre senescência sazonal e queimada real.", bullets: ["dNBR = NBR(pico seca) − NBR(pós-queima).", "Comparado com nmNBR e NBR padrão via matriz de confusão."] },
+
+  { id: "hum_proto", stage: "human", x: 220, tag: "Validação Humana · Protocolo", title: "Amostragem Estratificada & Critérios", sub: "Inspirado em CEOS LPV e na validação global do MCD64A1 (Boschetti et al., 2019).", badges: ["CEOS LPV", "Sem campo"], details: "Estabelece referência independente por triangulação, já que não há coleta primária em campo ou drone.", bullets: ["Critérios prévios: tonalidade, textura e coerência com FIATs.", "Amostragem aleatória estratificada por fitofisionomia e estação."] },
+  { id: "hum_triang", stage: "human", x: 560, tag: "Validação Humana · Interpretação", title: "Triangulação SWIR + Changepoint", sub: "Falsa-cor SWIR (B8A, B11, B12) e quebras na série temporal de NBR/NDVI.", badges: ["SWIR", "Changepoint"], details: "O intérprete humano cruza evidência espectral instantânea com ruptura temporal.", bullets: ["Estima severidade visual para confrontar com dNBR.", "Registra incerteza de borda e de névoa ou fumaça."] },
+  { id: "hum_kappa", stage: "human", x: 920, tag: "Validação Humana · QA/QC", title: "Releitura Cega & Coeficiente Kappa", sub: "Reavaliação intra-avaliador, com 2ª leitura independente quando possível.", badges: ["Kappa", "Confusão"], details: "Audita a consistência humana e calcula acerto, omissão, comissão e Kappa por fitofisionomia.", bullets: ["Reporta o Kappa como incerteza intrínseca da referência.", "Critério de desempate: simplicidade e menor subjetividade."] },
+  { id: "hum_audit", stage: "human", x: 1340, tag: "Validação Humana · Discrepâncias", title: "Auditoria de FIATs Órfãos / Nuvens", sub: "Inspeção amostral de focos sem cicatriz: nuvens, omissão ótica ou comissão.", badges: ["QA FIATs", "Anti-viés"], details: "Evita atribuir automaticamente toda divergência a falha do sensor de fogo ativo.", bullets: ["Classifica discrepâncias em nuvem/referência versus comissão.", "Realimenta o refinamento da camada de cicatrizes."] },
+
+  { id: "ref_layer", stage: "ref", x: 490, tag: "Produto Intermediário", title: "Camada de Cicatrizes de Referência", sub: "Polígonos georreferenciados da abordagem NBR vencedora em todo o Cerrado SP.", badges: ["GeoJSON/GPKG", "Escala SP"], details: "Consolida o mapeamento final após a seleção do melhor método e a revisão de discrepâncias.", bullets: ["Base para o cálculo de omissão por estrato e sensor.", "Recebe feedback da auditoria humana de focos."] },
+  { id: "ref_attrs", stage: "ref", x: 1120, tag: "Atributos Vetoriais", title: "Atributos: Área, Janela, Fito & Severidade", sub: "Área (km²), intervalo [pré, pós], fitofisionomia dominante e dNBR calibrado.", badges: ["±7 dias", "Severidade"], details: "A janela temporal reflete a revisita do Sentinel-2 e define o pareamento com satélites térmicos.", bullets: ["A área alimenta as classes de tamanho (<0,06 a >1 km²).", "A severidade entra na curva ROC e na modelagem."] },
+
+  { id: "omi_buf", stage: "omission", x: 320, tag: "Pareamento Espaço-Temporal", title: "Buffers por Sensor + Janela ±7d", sub: "375 m (VIIRS) e ~1 km (FIRMS/MODIS); detectado versus omitido.", badges: ["375 m", "1 km", "±7 dias"], details: "Respeita a incerteza espacial nominal de cada produto para não inflar detecções.", bullets: ["Avalia VIIRS, MODIS e a união multissensor.", "Calcula omissão por contagem e por área queimada (km²)."] },
+  { id: "omi_cls", stage: "omission", x: 830, tag: "Estratificação de Omissão", title: "Classes de Tamanho & Fitofisionomia", sub: "<0,06 · 0,06–0,25 · 0,25–1 · >1 km² × Campo/Savana/Floresta.", badges: ["Pinto et al. 2024", "Área vs. N"], details: "Testa a concentração de omissões em cicatrizes pequenas (<1 km²) e o impacto das grandes áreas.", bullets: ["Tabelas descritivas com N por célula.", "Compara omissão individual e conjunta."] },
+  { id: "omi_mcd", stage: "omission", x: 1340, tag: "Benchmark Mensal", title: "Comparação MCD64A1 (25/50/75%)", sub: "Sobreposição de polígono versus pixels queimados mensais, com sensibilidade.", badges: ["25%", "50%", "75%"], details: "Contrasta área queimada consolidada com alertas térmicos pontuais.", bullets: ["Refina a correspondência usando o dia de queima.", "Reporta sensibilidade ao limiar de corte."] },
+
+  { id: "mod_ml", stage: "model", x: 320, tag: "Inferência Unificada", title: "Regressão Logística & Random Forest", sub: "Resposta binária (1/0) para VIIRS e união; Benjamini-Hochberg.", badges: ["ROC / AUC", "Não-linear"], details: "Unifica fitofisionomia, classe de tamanho, sensor, risco de fogo e métricas de paisagem.", bullets: ["Logística: interpretabilidade direta dos coeficientes.", "Random Forest: interações e não-linearidades."] },
+  { id: "mod_sev", stage: "model", x: 830, tag: "Severidade & Sazonalidade", title: "Severidade (ROC) & Sazonalidade", sub: "dNBR contínuo controlando por área; seca versus transição.", badges: ["ROC", "Pico seca"], details: "Verifica se queimadas de baixa severidade têm menor probabilidade de detecção.", bullets: ["Cruza omissão com mês/estação e nuvens.", "Quantifica a subestimação de fogo de baixa severidade."] },
+  { id: "mod_spa", stage: "model", x: 1340, tag: "Espaço & Recorrência", title: "Moran Global, LISA & Recorrência", sub: "Clusters espaciais de omissão e frequência por polígono IBGE.", badges: ["Moran I", "LISA", "Bordas"], details: "Identifica regiões com omissão sistemática, bordas agrícolas ou queima recorrente.", bullets: ["Compara recorrência em áreas nativas e agrícolas.", "Detecta possíveis focos antrópicos não documentados."] },
+
+  { id: "out_lim", stage: "outputs", x: 320, tag: "Síntese Científica", title: "Limitações & Baixa Amostragem Florestal", sub: "Incerteza relativa à referência espectral, nuvens e raridade em florestas.", badges: ["Discussão crítica"], details: "Contextualiza a omissão como relativa à camada de referência e explicita os limites amostrais.", bullets: ["Avalia o ganho real da fusão VIIRS + MODIS.", "Compara padrões de SP com o Brasil Central."] },
+  { id: "out_pol", stage: "outputs", x: 830, tag: "Aplicação Operacional", title: "Subsídio: PrevFogo & Fundação Florestal SP", sub: "Alertas, alocação de brigadas e manejo integrado em UCs.", badges: ["IBAMA", "FF-SP"], details: "Orienta onde os sistemas atuais mais subestimam a área queimada e como o uso conjunto melhora o manejo.", bullets: ["Priorização de UCs com remanescentes de Cerrado.", "Suporte a planos de prevenção e combate."] },
+  { id: "out_open", stage: "outputs", x: 1340, tag: "Ciência Aberta", title: "Zenodo, Documentação & FAPESP", sub: "Camada pública de cicatrizes, metadados e Plano de Gestão de Dados.", badges: ["Dados abertos", "PGD"], details: "Entrega produto reutilizável alinhado às exigências de gestão de dados da FAPESP.", bullets: ["Inclui atributos de área, janela, fitofisionomia e severidade.", "Acompanha documentação metodológica completa."] }
+];
+
+const EDGES = [
+  { from: "src_ibge", to: "str_recorte" },
+  { from: "src_ibge", to: "str_fito" },
+  { from: "src_ibge", to: "str_uso" },
+  { from: "src_ibge", to: "mod_spa", dashed: true, label: "Fragmentação & recorrência" },
+
+  { from: "src_bdq", to: "omi_buf" },
+  { from: "src_bdq", to: "hum_triang", dashed: true, label: "Coerência espacial" },
+  { from: "src_bdq", to: "mod_ml", dashed: true, label: "Índice de risco" },
+
+  { from: "src_firms", to: "omi_buf" },
+  { from: "src_firms", to: "hum_audit", dashed: true, label: "Auditoria de focos" },
+
+  { from: "src_s2", to: "nbr_std" },
+  { from: "src_s2", to: "nbr_nm" },
+  { from: "src_s2", to: "nbr_dry" },
+  { from: "src_s2", to: "hum_triang" },
+
+  { from: "src_mcd", to: "omi_mcd" },
+
+  { from: "str_recorte", to: "nbr_std" },
+  { from: "str_recorte", to: "ref_layer" },
+  { from: "str_fito", to: "nbr_nm" },
+  { from: "str_fito", to: "nbr_dry" },
+  { from: "str_fito", to: "hum_proto" },
+  { from: "str_uso", to: "mod_spa" },
+  { from: "str_uso", to: "mod_ml" },
+
+  { from: "nbr_std", to: "hum_triang" },
+  { from: "nbr_nm", to: "hum_kappa" },
+  { from: "nbr_dry", to: "hum_kappa" },
+  { from: "nbr_nm", to: "ref_layer" },
+  { from: "nbr_dry", to: "ref_layer" },
+
+  { from: "hum_proto", to: "hum_triang" },
+  { from: "hum_triang", to: "hum_kappa" },
+  { from: "hum_kappa", to: "ref_layer" },
+  { from: "hum_kappa", to: "nbr_nm", dashed: true, label: "Calibração de limiar" },
+  { from: "hum_audit", to: "ref_layer", dashed: true, label: "Refinamento / exclusão" },
+  { from: "hum_audit", to: "omi_buf", dashed: true, label: "Contexto de nuvens" },
+
+  { from: "ref_layer", to: "ref_attrs" },
+  { from: "ref_attrs", to: "omi_buf" },
+  { from: "ref_attrs", to: "omi_mcd" },
+  { from: "ref_attrs", to: "mod_sev" },
+  { from: "ref_attrs", to: "mod_spa" },
+
+  { from: "omi_buf", to: "omi_cls" },
+  { from: "omi_cls", to: "mod_ml" },
+  { from: "omi_cls", to: "mod_sev" },
+  { from: "omi_mcd", to: "out_lim" },
+
+  { from: "mod_ml", to: "out_lim" },
+  { from: "mod_ml", to: "out_pol" },
+  { from: "mod_sev", to: "out_lim" },
+  { from: "mod_spa", to: "out_pol" },
+  { from: "ref_layer", to: "out_open", dashed: true, label: "Produto aberto" }
+];
+
+const stageMap = Object.fromEntries(STAGES.map(s => [s.id, s]));
+const nodeMap = Object.fromEntries(NODES.map(n => [n.id, n]));
+
+const railSteps = document.getElementById("railSteps");
+const railStatusText = document.getElementById("railStatusText");
+const railBarFill = document.getElementById("railBarFill");
+
+STAGES.forEach(s => {
+  const btn = document.createElement("button");
+  btn.className = "rail-step";
+  btn.dataset.stage = s.id;
+  btn.innerHTML = `
+    <span class="rail-marker" style="background:${s.color}"></span>
+    <span>
+      <span class="rail-title">${s.label}</span>
+      <span class="rail-meta">${s.meta}</span>
+    </span>
+  `;
+  btn.addEventListener("click", () => scrollToStage(s.id));
+  railSteps.appendChild(btn);
+});
+
+function setActiveRail(stageId) {
+  const st = stageMap[stageId];
+  if (!st) return;
+  document.querySelectorAll(".rail-step").forEach(el => {
+    el.classList.toggle("active", el.dataset.stage === stageId);
+  });
+  railStatusText.textContent = `Etapa ${st.step} de ${STAGES.length} · ${st.label.replace(/^\d+\.\s*/, "")}`;
+  railBarFill.style.width = `${(st.step / STAGES.length) * 100}%`;
+  railBarFill.style.background = st.color;
+}
+
+const filterBar = document.getElementById("filterBar");
+const activeStages = new Set(STAGES.map(s => s.id));
+STAGES.forEach(s => {
+  const chip = document.createElement("button");
+  chip.className = "chip";
+  chip.dataset.stage = s.id;
+  chip.innerHTML = `<span class="dot" style="background:${s.color}"></span>${s.label}`;
+  chip.addEventListener("click", () => {
+    if (activeStages.has(s.id) && activeStages.size > 1) {
+      activeStages.delete(s.id);
+      chip.classList.add("dimmed");
+    } else {
+      activeStages.add(s.id);
+      chip.classList.remove("dimmed");
+    }
+    applyFilters();
+    renderEdges();
+  });
+  filterBar.appendChild(chip);
+});
+
+const bandHeaders = document.getElementById("bandHeaders");
+STAGES.forEach(s => {
+  const line = document.createElement("div");
+  line.className = "band-line";
+  line.style.top = (s.y - 18) + "px";
+  bandHeaders.appendChild(line);
+
+  const label = document.createElement("div");
+  label.className = "band-label";
+  label.style.top = (s.y - 32) + "px";
+  label.style.color = s.color;
+  label.style.borderColor = s.color + "55";
+  label.textContent = s.label;
+  bandHeaders.appendChild(label);
+});
+
+const nodesLayer = document.getElementById("nodesLayer");
+NODES.forEach(n => {
+  const st = stageMap[n.stage];
+  const el = document.createElement("div");
+  el.className = "node";
+  el.id = "node-" + n.id;
+  el.style.left = n.x + "px";
+  el.style.top = (st.y + 18) + "px";
+  el.style.borderColor = st.color + "55";
+  el.style.borderTopColor = st.color;
+  el.innerHTML = `
+    <span class="node-tag" style="color:${st.color}">${n.tag}</span>
+    <h4 class="node-title">${n.title}</h4>
+    <p class="node-sub">${n.sub}</p>
+    <div class="node-badges">${n.badges.map(b => `<span class="badge">${b}</span>`).join("")}</div>
+  `;
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    selectNode(n.id);
+  });
+  nodesLayer.appendChild(el);
+});
+
+const edgesSvg = document.getElementById("edgesSvg");
+let showFeedback = true;
+let showLabels = true;
+
+const NODE_W = 268;
+const PORT_MARGIN = 26;
+const PORT_USABLE = NODE_W - PORT_MARGIN * 2;
+
+function getBoxes(visibleIds) {
+  const boxes = {};
+  NODES.forEach(n => {
+    if (!visibleIds.has(n.id)) return;
+    const st = stageMap[n.stage];
+    const el = document.getElementById("node-" + n.id);
+    const h = el ? el.offsetHeight : 124;
+    boxes[n.id] = {
+      id: n.id,
+      left: n.x,
+      right: n.x + NODE_W,
+      top: st.y + 18,
+      bottom: st.y + 18 + h,
+      cx: n.x + NODE_W / 2,
+      cy: st.y + 18 + h / 2
+    };
+  });
+  return boxes;
+}
+
+function buildPortMaps(edgesToRoute) {
+  const outByNode = {};
+  const inByNode = {};
+  edgesToRoute.forEach((e, i) => {
+    (outByNode[e.from] = outByNode[e.from] || []).push(i);
+    (inByNode[e.to] = inByNode[e.to] || []).push(i);
+  });
+  Object.values(outByNode).forEach(arr => arr.sort((a, b) => {
+    const ea = edgesToRoute[a], eb = edgesToRoute[b];
+    const da = (nodeMap[ea.to].x + NODE_W / 2) - (nodeMap[ea.from].x + NODE_W / 2);
+    const db = (nodeMap[eb.to].x + NODE_W / 2) - (nodeMap[eb.from].x + NODE_W / 2);
+    return da - db;
+  }));
+  Object.values(inByNode).forEach(arr => arr.sort((a, b) => {
+    const ea = edgesToRoute[a], eb = edgesToRoute[b];
+    const da = (nodeMap[ea.from].x + NODE_W / 2) - (nodeMap[ea.to].x + NODE_W / 2);
+    const db = (nodeMap[eb.from].x + NODE_W / 2) - (nodeMap[eb.to].x + NODE_W / 2);
+    return da - db;
+  }));
+
+  const outPort = {}, inPort = {};
+  Object.entries(outByNode).forEach(([nodeId, arr]) => {
+    arr.forEach((edgeIdx, k) => {
+      const t = arr.length === 1 ? 0.5 : k / (arr.length - 1);
+      outPort[edgeIdx] = PORT_MARGIN + t * PORT_USABLE;
+    });
+  });
+  Object.entries(inByNode).forEach(([nodeId, arr]) => {
+    arr.forEach((edgeIdx, k) => {
+      const t = arr.length === 1 ? 0.5 : k / (arr.length - 1);
+      inPort[edgeIdx] = PORT_MARGIN + t * PORT_USABLE;
+    });
+  });
+  return { outPort, inPort };
+}
+
+function roundPolyline(pts, r = 8) {
+  const clean = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const prev = clean[clean.length - 1], curr = pts[i];
+    if (Math.hypot(curr[0] - prev[0], curr[1] - prev[1]) > 0.5) clean.push(curr);
+  }
+  if (clean.length <= 2) return `M ${clean[0][0]} ${clean[0][1]} L ${clean[1][0]} ${clean[1][1]}`;
+  let d = `M ${clean[0][0]} ${clean[0][1]}`;
+  for (let i = 1; i < clean.length - 1; i++) {
+    const p0 = clean[i - 1], p1 = clean[i], p2 = clean[i + 1];
+    const v1x = p1[0] - p0[0], v1y = p1[1] - p0[1];
+    const v2x = p2[0] - p1[0], v2y = p2[1] - p1[1];
+    const len1 = Math.hypot(v1x, v1y), len2 = Math.hypot(v2x, v2y);
+    const rad = Math.min(r, len1 / 2, len2 / 2);
+    const q1x = p1[0] - (v1x / len1) * rad, q1y = p1[1] - (v1y / len1) * rad;
+    const q2x = p1[0] + (v2x / len2) * rad, q2y = p1[1] + (v2y / len2) * rad;
+    d += ` L ${q1x.toFixed(1)} ${q1y.toFixed(1)} Q ${p1[0]} ${p1[1]} ${q2x.toFixed(1)} ${q2y.toFixed(1)}`;
+  }
+  const last = clean[clean.length - 1];
+  d += ` L ${last[0]} ${last[1]}`;
+  return d;
+}
+
+function computeRoutes(edgesToRoute, boxes) {
+  const { outPort, inPort } = buildPortMaps(edgesToRoute);
+
+  // Reserve one horizontal lane per forward edge, placed inside the gap between its source band and target band.
+  const forward = [];
+  const feedback = [];
+  edgesToRoute.forEach((e, i) => {
+    const a = boxes[e.from], b = boxes[e.to];
+    const isFeedback = e.dashed || b.top <= a.bottom;
+    if (isFeedback) feedback.push(i);
+    else forward.push(i);
+  });
+
+  // Group forward edges by the band gap they cross
+  const gapGroups = new Map();
+  forward.forEach(i => {
+    const e = edgesToRoute[i];
+    const a = boxes[e.from], b = boxes[e.to];
+    const aStage = stageMap[nodeMap[e.from].stage];
+    const bStage = stageMap[nodeMap[e.to].stage];
+    const gapKey = `${aStage.id}->${bStage.id}`;
+    if (!gapGroups.has(gapKey)) gapGroups.set(gapKey, []);
+    gapGroups.get(gapKey).push(i);
+  });
+
+  const laneYByEdge = {};
+  gapGroups.forEach((arr, gapKey) => {
+    const sample = edgesToRoute[arr[0]];
+    const aStage = stageMap[nodeMap[sample.from].stage];
+    const bStage = stageMap[nodeMap[sample.to].stage];
+    const gapTop = aStage.y + aStage.h + 14;
+    const gapBottom = bStage.y - 40;
+    const usable = gapBottom - gapTop;
+    const laneCount = Math.max(arr.length, 1);
+    arr.forEach((edgeIdx, k) => {
+      const t = laneCount === 1 ? 0.5 : (k + 1) / (laneCount + 1);
+      laneYByEdge[edgeIdx] = gapTop + usable * t;
+    });
+  });
+
+  // Feedback lanes on the far left, one per feedback edge
+  const feedbackLanes = feedback.map((_, k) => 26 + k * 14);
+
+  const routes = edgesToRoute.map((e, i) => {
+    const a = boxes[e.from], b = boxes[e.to];
+    const outX = a.left + outPort[i];
+    const inX = b.left + inPort[i];
+    const isFeedback = feedback.includes(i);
+    let pts;
+
+    if (!isFeedback) {
+      const sy = a.bottom;
+      const ty = b.top;
+      const laneY = laneYByEdge[i] ?? (sy + ty) / 2;
+      pts = [[outX, sy], [outX, laneY], [inX, laneY], [inX, ty]];
+    } else {
+      const fIdx = feedback.indexOf(i);
+      const laneX = feedbackLanes[fIdx];
+      const sy = a.cy;
+      const ty = b.cy;
+      pts = [[a.left, sy], [laneX, sy], [laneX, ty], [b.left, ty]];
+    }
+
+    return { e, pts, d: roundPolyline(pts, 8) };
+  });
+
+  return routes;
+}
+
+function renderEdges() {
+  edgesSvg.innerHTML = `
+    <defs>
+      <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#64748b" />
+      </marker>
+      <marker id="arrow-dash" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+        <path d="M 0 1 L 10 5 L 0 9 z" fill="#be123c" />
+      </marker>
+    </defs>
+  `;
+
+  const visibleIds = new Set();
+  NODES.forEach(n => {
+    const el = document.getElementById("node-" + n.id);
+    if (el && el.style.display !== "none") visibleIds.add(n.id);
+  });
+
+  const boxes = getBoxes(visibleIds);
+  const edgesToRoute = EDGES.filter(e =>
+    visibleIds.has(e.from) && visibleIds.has(e.to) && (!e.dashed || showFeedback)
+  );
+
+  const routes = computeRoutes(edgesToRoute, boxes);
+
+  routes.forEach(({ e, pts, d }) => {
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("d", d);
+    path.setAttribute("class", "edge-path" + (e.dashed ? " dashed" : ""));
+    path.setAttribute("id", `edge-${e.from}-${e.to}`);
+    path.setAttribute("stroke", e.dashed ? "#be123c" : "#64748b");
+    path.setAttribute("stroke-width", e.dashed ? "1.8" : "1.9");
+    path.setAttribute("marker-end", e.dashed ? "url(#arrow-dash)" : "url(#arrow)");
+    edgesSvg.appendChild(path);
+
+    if (showLabels && e.label) {
+      // Place label on the longest horizontal segment for stability
+      let best = 0, bestLen = -1;
+      for (let k = 0; k < pts.length - 1; k++) {
+        const dx = Math.abs(pts[k + 1][0] - pts[k][0]);
+        const dy = Math.abs(pts[k + 1][1] - pts[k][1]);
+        const len = dx + dy;
+        if (dx > dy && len > bestLen) { bestLen = len; best = k; }
+      }
+      const p0 = pts[best], p1 = pts[best + 1];
+      const mid = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      const textW = e.label.length * 5.2 + 10;
+      const g = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      g.setAttribute("class", "edge-label-group");
+      g.setAttribute("data-edge", `${e.from}-${e.to}`);
+      const rect = document.createElementNS("http://www.w3.org/2000/svg", "rect");
+      rect.setAttribute("x", (mid[0] - textW / 2).toFixed(1));
+      rect.setAttribute("y", (mid[1] - 8).toFixed(1));
+      rect.setAttribute("width", textW.toFixed(1));
+      rect.setAttribute("height", "15");
+      rect.setAttribute("class", "edge-label-bg");
+      const txt = document.createElementNS("http://www.w3.org/2000/svg", "text");
+      txt.setAttribute("x", mid[0].toFixed(1));
+      txt.setAttribute("y", (mid[1] + 2.8).toFixed(1));
+      txt.setAttribute("text-anchor", "middle");
+      txt.setAttribute("class", "edge-label-text");
+      txt.textContent = e.label;
+      g.appendChild(rect); g.appendChild(txt);
+      edgesSvg.appendChild(g);
+    }
+  });
+}
+
+let selectedId = null;
+const inspectorEmpty = document.getElementById("inspectorEmpty");
+const inspectorContent = document.getElementById("inspectorContent");
+
+function selectNode(id) {
+  selectedId = id;
+  const n = nodeMap[id];
+  const st = stageMap[n.stage];
+  setActiveRail(n.stage);
+
+  const neighbors = new Set([id]);
+  const incoming = [], outgoing = [];
+  EDGES.forEach(e => {
+    if (e.from === id) { neighbors.add(e.to); outgoing.push(e); }
+    if (e.to === id) { neighbors.add(e.from); incoming.push(e); }
+  });
+
+  document.querySelectorAll(".node").forEach(el => {
+    const nid = el.id.replace("node-", "");
+    el.classList.toggle("selected", nid === id);
+    el.classList.toggle("highlight-neighbor", nid !== id && neighbors.has(nid));
+    el.classList.toggle("faded", !neighbors.has(nid));
+  });
+
+  document.querySelectorAll(".edge-path").forEach(p => {
+    const touches = p.id.startsWith(`edge-${id}-`) || p.id.endsWith(`-${id}`);
+    p.classList.toggle("active", touches);
+    p.classList.toggle("faded", !touches);
+  });
+
+  document.querySelectorAll(".edge-label-group").forEach(g => {
+    const pair = g.getAttribute("data-edge") || "";
+    const touches = pair.startsWith(`${id}-`) || pair.endsWith(`-${id}`);
+    g.style.opacity = touches ? "1" : "0.2";
+  });
+
+  inspectorEmpty.style.display = "none";
+  inspectorContent.style.display = "block";
+  inspectorContent.innerHTML = `
+    <span class="inspector-stage" style="background:${st.color}">${st.label}</span>
+    <h2>${n.title}</h2>
+    <p class="lead">${n.details}</p>
+    <h3>O que será feito</h3>
+    <ul>${n.bullets.map(b => `<li>${b}</li>`).join("")}</ul>
+    <h3>Conexões de entrada (${incoming.length})</h3>
+    <div class="conn-list">
+      ${incoming.map(e => `<button class="conn-btn" onclick="selectNode('${e.from}')"><span class="conn-dir">← Origem${e.label ? " · " + e.label : ""}</span>${nodeMap[e.from].title}</button>`).join("") || "<span style='color:#64748b;font-size:12px;'>Nenhuma (fonte inicial)</span>"}
+    </div>
+    <h3>Conexões de saída (${outgoing.length})</h3>
+    <div class="conn-list">
+      ${outgoing.map(e => `<button class="conn-btn" onclick="selectNode('${e.to}')"><span class="conn-dir">→ Destino${e.label ? " · " + e.label : ""}</span>${nodeMap[e.to].title}</button>`).join("") || "<span style='color:#64748b;font-size:12px;'>Saída final</span>"}
+    </div>
+  `;
+}
+
+function clearSelection() {
+  selectedId = null;
+  document.querySelectorAll(".node").forEach(el => el.classList.remove("selected", "highlight-neighbor", "faded"));
+  document.querySelectorAll(".edge-path").forEach(p => p.classList.remove("active", "faded"));
+  document.querySelectorAll(".edge-label-group").forEach(g => { g.style.opacity = "1"; });
+  inspectorContent.style.display = "none";
+  inspectorEmpty.style.display = "block";
+  applyFilters();
+  renderEdges();
+}
+
+const searchInput = document.getElementById("searchInput");
+function applyFilters() {
+  const q = searchInput.value.trim().toLowerCase();
+  NODES.forEach(n => {
+    const el = document.getElementById("node-" + n.id);
+    const stageOk = activeStages.has(n.stage);
+    const textOk = !q || (n.title + " " + n.sub + " " + n.details + " " + n.badges.join(" ")).toLowerCase().includes(q);
+    el.style.display = (stageOk && textOk) ? "block" : "none";
+  });
+}
+searchInput.addEventListener("input", () => {
+  applyFilters();
+  renderEdges();
+});
+
+const viewport = document.getElementById("viewport");
+const canvas = document.getElementById("canvas");
+let scale = 0.62, panX = 16, panY = 24, dragging = false, startX = 0, startY = 0;
+
+function syncRailToViewport() {
+  if (selectedId) return;
+  const centerCanvasY = (viewport.clientHeight * 0.4 - panY) / scale;
+  let current = STAGES[0];
+  for (const s of STAGES) {
+    if (centerCanvasY >= s.y - 80) current = s;
+  }
+  setActiveRail(current.id);
+}
+
+function updateTransform() {
+  canvas.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  syncRailToViewport();
+}
+
+function resetView() {
+  const vw = viewport.clientWidth;
+  scale = Math.min(0.9, Math.max(0.4, (vw - 36) / 1780));
+  panX = 16;
+  panY = 28;
+  updateTransform();
+}
+
+function scrollToStage(stageId) {
+  const st = stageMap[stageId];
+  if (!st) return;
+  panY = 70 - st.y * scale;
+  updateTransform();
+  setActiveRail(stageId);
+}
+
+viewport.addEventListener("mousedown", (e) => {
+  if (e.target.closest(".node")) return;
+  dragging = true;
+  startX = e.clientX - panX;
+  startY = e.clientY - panY;
+});
+window.addEventListener("mousemove", (e) => {
+  if (!dragging) return;
+  panX = e.clientX - startX;
+  panY = e.clientY - startY;
+  updateTransform();
+});
+window.addEventListener("mouseup", () => { dragging = false; });
+viewport.addEventListener("wheel", (e) => {
+  e.preventDefault();
+  if (e.ctrlKey || e.metaKey) {
+    const factor = e.deltaY < 0 ? 1.09 : 0.91;
+    scale = Math.min(1.8, Math.max(0.28, scale * factor));
+  } else {
+    panY -= e.deltaY * 0.9;
+    panX -= e.deltaX * 0.6;
+  }
+  updateTransform();
+}, { passive: false });
+viewport.addEventListener("click", clearSelection);
+
+document.getElementById("zoomInBtn").addEventListener("click", () => { scale = Math.min(1.8, scale * 1.15); updateTransform(); });
+document.getElementById("zoomOutBtn").addEventListener("click", () => { scale = Math.max(0.28, scale * 0.85); updateTransform(); });
+document.getElementById("resetViewBtn").addEventListener("click", resetView);
+
+const toggleFeedbackBtn = document.getElementById("toggleFeedbackBtn");
+toggleFeedbackBtn.addEventListener("click", () => {
+  showFeedback = !showFeedback;
+  toggleFeedbackBtn.classList.toggle("active", showFeedback);
+  renderEdges();
+  if (selectedId) selectNode(selectedId);
+});
+
+const toggleLabelsBtn = document.getElementById("toggleLabelsBtn");
+toggleLabelsBtn.addEventListener("click", () => {
+  showLabels = !showLabels;
+  toggleLabelsBtn.classList.toggle("active", showLabels);
+  renderEdges();
+  if (selectedId) selectNode(selectedId);
+});
+
+const inspector = document.getElementById("inspector");
+const toggleInspectorBtn = document.getElementById("toggleInspectorBtn");
+toggleInspectorBtn.addEventListener("click", () => {
+  const collapsed = inspector.classList.toggle("collapsed");
+  toggleInspectorBtn.classList.toggle("active", !collapsed);
+});
+
+window.addEventListener("load", () => {
+  renderEdges();
+  resetView();
+  setActiveRail("sources");
+});
+
+window.addEventListener("resize", () => {
+  renderEdges();
+  if (selectedId) selectNode(selectedId);
+});
+</script>
+</body>
+</html>
